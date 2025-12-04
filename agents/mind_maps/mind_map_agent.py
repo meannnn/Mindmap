@@ -551,16 +551,16 @@ class MindMapAgent(BaseAgent):
             })
             num_branches += 1
         
-        # STEP 1: Clean left/right split
+        # STEP 1: Clean left/right split with clockwise ordering
         mid_point = num_branches // 2
-        right_branches = children[:mid_point]      # First half → RIGHT side
-        left_branches = children[mid_point:]       # Second half → LEFT side
+        right_branches = children[:mid_point]      # First half → RIGHT side (keep original order)
+        left_branches = children[mid_point:][::-1]  # Second half → LEFT side (reverse for clockwise)
         
-        logger.debug(f"Split: {len(right_branches)} right branches, {len(left_branches)} left branches")
+        logger.debug(f"Split: {len(right_branches)} right branches, {len(left_branches)} left branches (clockwise layout)")
         
         # STEP 2: Stack children vertically on each side
-        right_positions = self._stack_children_vertically(right_branches, right_children_x, "right")
-        left_positions = self._stack_children_vertically(left_branches, left_children_x, "left") 
+        right_positions = self._stack_children_vertically(right_branches, right_children_x, "right", num_branches)
+        left_positions = self._stack_children_vertically(left_branches, left_children_x, "left", num_branches) 
         
         # STEP 3: Balance heights with padding
         balanced_positions = self._balance_side_heights(left_positions, right_positions)
@@ -582,9 +582,15 @@ class MindMapAgent(BaseAgent):
             'algorithm': 'simple_balanced_layout'
         }
     
-    def _stack_children_vertically(self, branches: List[Dict], column_x: float, side: str) -> Dict:
+    def _stack_children_vertically(self, branches: List[Dict], column_x: float, side: str, num_branches: int) -> Dict:
         """
         Stack all children from multiple branches vertically on one side.
+        
+        Args:
+            branches: List of branches on this side
+            column_x: X coordinate for this column
+            side: "right" or "left"
+            num_branches: Total number of branches (needed for clockwise index mapping)
         """
         positions = {}
         current_y = 0
@@ -600,7 +606,10 @@ class MindMapAgent(BaseAgent):
                 if side == "right":
                     actual_branch_idx = branch_idx  # Right side: indices 0, 1, 2...
                 else:
-                    actual_branch_idx = len(branches) + branch_idx  # Left side: indices continue
+                    # Left side: reversed list, so map back to original index
+                    # Formula: actual_branch_idx = num_branches - 1 - branch_idx
+                    # Example: 6 branches, branch_idx=0 → actual_branch_idx=5 (last branch)
+                    actual_branch_idx = num_branches - 1 - branch_idx
                 
                 child_info = {
                     'branch_idx': actual_branch_idx,
