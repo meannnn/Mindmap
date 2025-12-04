@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MindGraph - 用户登录/注册</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/fonts/inter.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        /* Gaussian Blur Background */
+        .blur-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            backdrop-filter: blur(100px);
+            z-index: 0;
+        }
+
+        .auth-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 450px;
+            position: relative;
+            z-index: 1;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: visible;
+        }
+
+        /* Rotating rainbow light border effect */
+        .auth-container::before {
+            content: '';
+            position: absolute;
+            top: -3px;
+            left: -3px;
+            right: -3px;
+            bottom: -3px;
+            border-radius: 23px;
+            background: conic-gradient(
+                from 0deg,
+                #667eea,
+                #764ba2,
+                #f093fb,
+                #4facfe,
+                #00f2fe,
+                #43e97b,
+                #fa709a,
+                #fee140,
+                #667eea
+            );
+            z-index: -1;
+            animation: rotate-border 3s linear infinite;
+            filter: blur(10px);
+        }
+
+        /* Rotation animation */
+        @keyframes rotate-border {
+            0% {
+                transform: rotate(0deg);
+            }
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .auth-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 30px;
+            text-align: center;
+            color: white;
+            position: relative;
+            border-radius: 20px 20px 0 0;
+            overflow: hidden;
+        }
+
+        .auth-header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .auth-header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .lang-toggle {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 20px;
+            padding: 6px 12px;
+            cursor: pointer;
+            font-size: 13px;
+            color: white;
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+
+        .lang-toggle:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.05);
+        }
+
+        .lang-en { display: none; }
+        .lang-zh { display: inline; }
+
+        .tabs {
+            display: flex;
+            background: #f8fafc;
+            border-bottom: 2px solid #e2e8f0;
+            overflow: hidden;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            font-weight: 500;
+            color: #64748b;
+            transition: all 0.3s;
+            border-bottom: 3px solid transparent;
+        }
+
+        .tab:hover {
+            background: #f1f5f9;
+        }
+
+        .tab.active {
+            color: #667eea;
+            background: white;
+            border-bottom-color: #667eea;
+        }
+
+        .form-container {
+            padding: 30px;
+            background: white;
+            border-radius: 0 0 20px 20px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #475569;
+        }
+
+        .form-input, .form-select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 15px;
+            font-family: inherit;
+            transition: all 0.3s;
+        }
+
+        .form-input:focus, .form-select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .captcha-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .captcha-input {
+            flex: 1;
+        }
+
+        .captcha-image {
+            cursor: pointer;
+            border-radius: 8px;
+            height: 50px;
+            width: 140px;
+            border: 2px solid rgba(102, 126, 234, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .captcha-image:hover {
+            border-color: rgba(102, 126, 234, 0.6);
+            transform: scale(1.02);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-family: inherit;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .alert.show {
+            display: block;
+        }
+
+        .alert-error {
+            background: #fee2e2;
+            color: #991b1b;
+            border-left: 4px solid #ef4444;
+        }
+
+        .alert-success {
+            background: #d1fae5;
+            color: #065f46;
+            border-left: 4px solid #10b981;
+        }
+
+        .hint-text {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-top: 5px;
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            display: none;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f4f6;
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Responsive */
+        @media (max-width: 480px) {
+            .auth-container {
+                border-radius: 20px;
+                margin: 10px;
+            }
+            .auth-header {
+                border-radius: 20px 20px 0 0;
+            }
+            .form-container {
+                padding: 20px;
+                border-radius: 0 0 20px 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="blur-overlay"></div>
+
+    <div class="auth-container">
+        <div class="auth-header">
+            <button class="lang-toggle" onclick="toggleLanguage()" id="langToggle">
+                <span class="lang-zh">EN</span>
+                <span class="lang-en">中文</span>
+            </button>
+            <h1>🎓 MindGraph</h1>
+            <p>
+                <span class="lang-zh">K12 教师思维可视化工具平台</span>
+                <span class="lang-en">K12 Teacher Thinking Visualization Tool Platform</span>
+            </p>
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('login')">
+                <span class="lang-zh">登录</span>
+                <span class="lang-en">Login</span>
+            </div>
+            <div class="tab" onclick="switchTab('register')">
+                <span class="lang-zh">注册</span>
+                <span class="lang-en">Register</span>
+            </div>
+        </div>
+
+        <div class="form-container">
+            <div id="alert" class="alert"></div>
+
+            <!-- Login Form -->
+            <form id="login-form" style="display: block;">
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">手机号</span>
+                        <span class="lang-en">Phone Number</span>
+                    </label>
+                    <input type="tel" class="form-input" name="phone" id="login-phone"
+                           placeholder="手机号作为用户名" maxlength="11" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">密码</span>
+                        <span class="lang-en">Password</span>
+                    </label>
+                    <input type="password" class="form-input" name="password" id="login-password"
+                           placeholder="输入密码" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">验证码</span>
+                        <span class="lang-en">Verification Code</span>
+                    </label>
+                    <div class="captcha-group">
+                        <input type="text" class="form-input captcha-input" name="captcha" id="login-captcha"
+                               placeholder="输入验证码" maxlength="4" required>
+                        <img id="captchaImage" class="captcha-image" src="" alt="验证码" 
+                             onclick="refreshCaptcha()" title="点击刷新">
+                    </div>
+                    <small class="hint-text">
+                        <span class="lang-zh">点击图片刷新验证码</span>
+                        <span class="lang-en">Click image to refresh</span>
+                    </small>
+                    <input type="hidden" name="captcha_id" id="captchaId">
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="login-btn">
+                    <span class="lang-zh">登录</span>
+                    <span class="lang-en">Login</span>
+                </button>
+                <div class="spinner" id="login-spinner"></div>
+            </form>
+
+            <!-- Register Form -->
+            <form id="register-form" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">手机号 *</span>
+                        <span class="lang-en">Phone Number *</span>
+                    </label>
+                    <input type="tel" class="form-input" name="phone" id="register-phone"
+                           placeholder="手机号作为用户名" maxlength="11" required>
+                    <small class="hint-text">
+                        <span class="lang-zh">11位中国手机号</span>
+                        <span class="lang-en">11-digit Chinese mobile number</span>
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">密码 *</span>
+                        <span class="lang-en">Password *</span>
+                    </label>
+                    <input type="password" class="form-input" name="password" id="register-password"
+                           placeholder="至少8位字符" minlength="8" required>
+                    <small class="hint-text">
+                        <span class="lang-zh">最少8个字符</span>
+                        <span class="lang-en">Minimum 8 characters</span>
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">姓名 *</span>
+                        <span class="lang-en">Name *</span>
+                    </label>
+                    <input type="text" class="form-input" name="name" id="register-name"
+                           placeholder="您的姓名" required>
+                    <small class="hint-text">
+                        <span class="lang-zh">至少2个字符，不能包含数字</span>
+                        <span class="lang-en">At least 2 characters, no numbers</span>
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">邀请码 *</span>
+                        <span class="lang-en">Invitation Code *</span>
+                    </label>
+                    <input type="text" class="form-input" name="invitation_code" id="register-invitation"
+                           placeholder="学校邀请码" required>
+                    <small class="hint-text">
+                        <span class="lang-zh">邀请码会自动绑定到您的学校</span>
+                        <span class="lang-en">Code automatically binds you to your school</span>
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span class="lang-zh">验证码 *</span>
+                        <span class="lang-en">Verification Code *</span>
+                    </label>
+                    <div class="captcha-group">
+                        <input type="text" class="form-input captcha-input" name="captcha" id="register-captcha"
+                               placeholder="输入验证码" maxlength="4" required>
+                        <img id="registerCaptchaImage" class="captcha-image" src="" alt="验证码" 
+                             onclick="refreshRegisterCaptcha()" title="点击刷新">
+                    </div>
+                    <small class="hint-text">
+                        <span class="lang-zh">点击图片刷新验证码</span>
+                        <span class="lang-en">Click image to refresh</span>
+                    </small>
+                    <input type="hidden" name="captcha_id" id="registerCaptchaId">
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="register-btn">
+                    <span class="lang-zh">注册</span>
+                    <span class="lang-en">Register</span>
+                </button>
+                <div class="spinner" id="register-spinner"></div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/static/js/auth-helper.js"></script>
+    <script>
+        let currentTab = 'login';
+        let currentLang = 'zh'; // Default to Chinese
+
+        // Toggle language between English, Chinese, and Azerbaijani
+        function toggleLanguage() {
+            const languages = ['en', 'zh', 'az'];
+            const currentIndex = languages.indexOf(currentLang);
+            const nextIndex = (currentIndex + 1) % languages.length;
+            currentLang = languages[nextIndex];
+            
+            // Update all elements with lang classes
+            document.querySelectorAll('.lang-en, .lang-zh, .lang-az').forEach(el => {
+                el.style.display = 'none';
+            });
+            
+            if (currentLang === 'zh') {
+                document.querySelectorAll('.lang-zh').forEach(el => el.style.display = 'inline');
+            } else if (currentLang === 'az') {
+                document.querySelectorAll('.lang-az').forEach(el => el.style.display = 'inline');
+                // Fallback to English if Azerbaijani not available
+                if (document.querySelectorAll('.lang-az').length === 0) {
+                    document.querySelectorAll('.lang-en').forEach(el => el.style.display = 'inline');
+                }
+            } else {
+                document.querySelectorAll('.lang-en').forEach(el => el.style.display = 'inline');
+            }
+            
+            // Update placeholders
+            updatePlaceholders();
+            
+            // Save language preference
+            localStorage.setItem('preferredLanguage', currentLang);
+        }
+
+        // Update input placeholders based on language
+        function updatePlaceholders() {
+            if (currentLang === 'zh') {
+                // Login form
+                document.getElementById('login-phone').placeholder = '手机号作为用户名';
+                document.getElementById('login-password').placeholder = '输入密码';
+                document.getElementById('login-captcha').placeholder = '输入验证码';
+                
+                // Register form
+                document.getElementById('register-phone').placeholder = '手机号作为用户名';
+                document.getElementById('register-password').placeholder = '至少8位字符';
+                document.getElementById('register-name').placeholder = '您的姓名';
+                document.getElementById('register-invitation').placeholder = '学校邀请码';
+                document.getElementById('register-captcha').placeholder = '输入验证码';
+            } else if (currentLang === 'az') {
+                // Login form
+                document.getElementById('login-phone').placeholder = 'Telefon istifadəçi adı kimi';
+                document.getElementById('login-password').placeholder = 'Şifrəni daxil edin';
+                document.getElementById('login-captcha').placeholder = 'Kod daxil edin';
+                
+                // Register form
+                document.getElementById('register-phone').placeholder = 'Telefon istifadəçi adı kimi';
+                document.getElementById('register-password').placeholder = 'Ən azı 8 simvol';
+                document.getElementById('register-name').placeholder = 'Adınız';
+                document.getElementById('register-invitation').placeholder = 'Məktəb dəvət kodu';
+                document.getElementById('register-captcha').placeholder = 'Kod daxil edin';
+            } else {
+                // Login form
+                document.getElementById('login-phone').placeholder = 'Phone as username';
+                document.getElementById('login-password').placeholder = 'Enter password';
+                document.getElementById('login-captcha').placeholder = 'Enter code';
+                
+                // Register form
+                document.getElementById('register-phone').placeholder = 'Phone as username';
+                document.getElementById('register-password').placeholder = 'At least 8 characters';
+                document.getElementById('register-name').placeholder = 'Your name';
+                document.getElementById('register-invitation').placeholder = 'School invitation code';
+                document.getElementById('register-captcha').placeholder = 'Enter code';
+            }
+        }
+
+        // Initialize language on page load
+        function initLanguage() {
+            const savedLang = localStorage.getItem('preferredLanguage');
+            if (savedLang && ['en', 'zh', 'az'].includes(savedLang)) {
+                currentLang = savedLang;
+            }
+            
+            // Apply the language display settings directly (don't toggle)
+            document.querySelectorAll('.lang-en, .lang-zh, .lang-az').forEach(el => {
+                el.style.display = 'none';
+            });
+            
+            if (currentLang === 'zh') {
+                document.querySelectorAll('.lang-zh').forEach(el => el.style.display = 'inline');
+            } else if (currentLang === 'az') {
+                document.querySelectorAll('.lang-az').forEach(el => el.style.display = 'inline');
+                // Fallback to English if Azerbaijani not available
+                if (document.querySelectorAll('.lang-az').length === 0) {
+                    document.querySelectorAll('.lang-en').forEach(el => el.style.display = 'inline');
+                }
+            } else {
+                document.querySelectorAll('.lang-en').forEach(el => el.style.display = 'inline');
+            }
+            
+            // Update placeholders
+            updatePlaceholders();
+        }
+
+        // Switch between login and register
+        function switchTab(tab) {
+            currentTab = tab;
+            
+            // Update tab styling
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            // Show/hide forms
+            document.getElementById('login-form').style.display = tab === 'login' ? 'block' : 'none';
+            document.getElementById('register-form').style.display = tab === 'register' ? 'block' : 'none';
+            
+            // Clear alert
+            hideAlert();
+            
+            // Load captcha for login
+            if (tab === 'login') {
+                refreshCaptcha();
+            }
+            
+            // Load captcha for register
+            if (tab === 'register') {
+                refreshRegisterCaptcha();
+            }
+        }
+
+        // Check if already authenticated and load captcha on page load
+        window.addEventListener('DOMContentLoaded', async () => {
+            // Initialize language first
+            initLanguage();
+            // Check if user is already logged in
+            const isAuth = await auth.isAuthenticated();
+            if (isAuth) {
+                // User is already logged in, redirect appropriately
+                try {
+                    // Check if admin by testing admin endpoint
+                    const adminTest = await auth.fetch('/api/auth/admin/stats');
+                    const isAdmin = adminTest.ok;
+                    
+                    // Check for redirect parameter
+                    const urlParams = new URLSearchParams(window.location.search);
+                    let redirectUrl = urlParams.get('redirect');
+                    
+                    if (!redirectUrl) {
+                        redirectUrl = isAdmin ? '/admin' : '/editor';
+                    }
+                    
+                    window.location.href = redirectUrl;
+                    return; // Don't load captcha if redirecting
+                } catch (error) {
+                    // If error, just redirect to editor
+                    window.location.href = '/editor';
+                    return;
+                }
+            }
+            
+            // Not authenticated, load captcha
+            refreshCaptcha();
+            refreshRegisterCaptcha(); // Preload register captcha
+        });
+
+        // Refresh captcha (login)
+        async function refreshCaptcha() {
+            try {
+                const response = await fetch('/api/auth/captcha/generate');
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    // Handle rate limit error with specific wait time
+                    if (response.status === 429) {
+                        // Parse wait time from backend message (e.g. "Too many attempts. Try again in 10 minutes.")
+                        let errorMsg;
+                        const match = data.detail && data.detail.match(/(\d+)\s+minute/i);
+                        if (match) {
+                            const minutes = match[1];
+                            errorMsg = currentLang === 'zh' 
+                                ? `请求次数过多，请在 ${minutes} 分钟后再试`
+                                : `Too many attempts. Try again in ${minutes} minutes.`;
+                        } else {
+                            errorMsg = currentLang === 'zh' ? '请求过于频繁，请稍后再试' : 'Too many requests, please try again later';
+                        }
+                        showAlert(errorMsg, 'error');
+                    } else {
+                        const msg = currentLang === 'zh' ? '验证码加载失败' : 'Failed to load captcha';
+                        showAlert(msg, 'error');
+                    }
+                    return;
+                }
+                
+                document.getElementById('captchaImage').src = data.captcha_image;
+                document.getElementById('captchaId').value = data.captcha_id;
+            } catch (error) {
+                const msg = currentLang === 'zh' ? '验证码加载失败' : 'Failed to load captcha';
+                showAlert(msg, 'error');
+            }
+        }
+
+        // Refresh captcha (register)
+        async function refreshRegisterCaptcha() {
+            try {
+                const response = await fetch('/api/auth/captcha/generate');
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    // Handle rate limit error with specific wait time
+                    if (response.status === 429) {
+                        // Parse wait time from backend message (e.g. "Too many attempts. Try again in 10 minutes.")
+                        let errorMsg;
+                        const match = data.detail && data.detail.match(/(\d+)\s+minute/i);
+                        if (match) {
+                            const minutes = match[1];
+                            errorMsg = currentLang === 'zh' 
+                                ? `请求次数过多，请在 ${minutes} 分钟后再试`
+                                : `Too many attempts. Try again in ${minutes} minutes.`;
+                        } else {
+                            errorMsg = currentLang === 'zh' ? '请求过于频繁，请稍后再试' : 'Too many requests, please try again later';
+                        }
+                        showAlert(errorMsg, 'error');
+                    } else {
+                        const msg = currentLang === 'zh' ? '验证码加载失败' : 'Failed to load captcha';
+                        showAlert(msg, 'error');
+                    }
+                    return;
+                }
+                
+                document.getElementById('registerCaptchaImage').src = data.captcha_image;
+                document.getElementById('registerCaptchaId').value = data.captcha_id;
+            } catch (error) {
+                const msg = currentLang === 'zh' ? '验证码加载失败' : 'Failed to load captcha';
+                showAlert(msg, 'error');
+            }
+        }
+
+        // Show alert
+        function showAlert(message, type = 'error') {
+            const alert = document.getElementById('alert');
+            alert.className = `alert alert-${type} show`;
+            alert.textContent = message;
+        }
+
+        // Hide alert
+        function hideAlert() {
+            document.getElementById('alert').classList.remove('show');
+        }
+
+        // Login form submit
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideAlert();
+            
+            const formData = new FormData(e.target);
+            const data = {
+                phone: formData.get('phone'),
+                password: formData.get('password'),
+                captcha: formData.get('captcha'),
+                captcha_id: formData.get('captcha_id')
+            };
+
+            // Show loading
+            document.getElementById('login-btn').disabled = true;
+            document.getElementById('login-spinner').style.display = 'block';
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    // Store token and user, set mode to standard
+                    auth.setToken(result.access_token);
+                    auth.setUser(result.user);
+                    auth.setMode('standard');
+                    
+                    const msg = currentLang === 'zh' ? '登录成功！跳转中...' : 'Login successful! Redirecting...';
+                    showAlert(msg, 'success');
+                    
+                    // Check for redirect parameter
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const redirectUrl = urlParams.get('redirect') || '/editor';
+                    setTimeout(() => window.location.href = redirectUrl, 1000);
+                } else {
+                    let msg;
+                    // Handle rate limit error with specific wait time
+                    if (response.status === 429 && result.detail) {
+                        const match = result.detail.match(/(\d+)\s+minute/i);
+                        if (match) {
+                            const minutes = match[1];
+                            msg = currentLang === 'zh' 
+                                ? `登录次数过多，请在 ${minutes} 分钟后再试`
+                                : `Too many attempts. Try again in ${minutes} minutes.`;
+                        } else {
+                            msg = result.detail;
+                        }
+                    } else {
+                        msg = result.detail || (currentLang === 'zh' ? '登录失败' : 'Login failed');
+                    }
+                    showAlert(msg, 'error');
+                    refreshCaptcha(); // Refresh captcha on error
+                }
+            } catch (error) {
+                const msg = currentLang === 'zh' ? '网络错误: ' + error.message : 'Network error: ' + error.message;
+                showAlert(msg, 'error');
+                refreshCaptcha();
+            } finally {
+                document.getElementById('login-btn').disabled = false;
+                document.getElementById('login-spinner').style.display = 'none';
+            }
+        });
+
+        // Register form submit
+        document.getElementById('register-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideAlert();
+            
+            const formData = new FormData(e.target);
+            const data = {
+                phone: formData.get('phone'),
+                password: formData.get('password'),
+                name: formData.get('name'),
+                invitation_code: formData.get('invitation_code'),
+                captcha: formData.get('captcha'),
+                captcha_id: formData.get('captcha_id')
+            };
+
+            // Validate phone
+            if (!/^1\d{10}$/.test(data.phone)) {
+                const msg = currentLang === 'zh' ? '手机号格式错误！必须是11位数字，1开头' : 'Invalid phone number! Must be 11 digits starting with 1';
+                showAlert(msg, 'error');
+                return;
+            }
+
+            // Validate name
+            if (/\d/.test(data.name)) {
+                const msg = currentLang === 'zh' ? '姓名不能包含数字！' : 'Name cannot contain numbers!';
+                showAlert(msg, 'error');
+                return;
+            }
+
+            // Validate captcha
+            if (!data.captcha || data.captcha.length !== 4) {
+                const msg = currentLang === 'zh' ? '请输入4位验证码！' : 'Please enter 4-digit verification code!';
+                showAlert(msg, 'error');
+                return;
+            }
+
+            // Show loading
+            document.getElementById('register-btn').disabled = true;
+            document.getElementById('register-spinner').style.display = 'block';
+
+            // Debug: log what we're sending
+            console.log('Registration data:', data);
+
+            try {
+                const response = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    // Store token and user, set mode to standard
+                    auth.setToken(result.access_token);
+                    auth.setUser(result.user);
+                    auth.setMode('standard');
+                    
+                    const msg = currentLang === 'zh' ? '注册成功！跳转中...' : 'Registration successful! Redirecting...';
+                    showAlert(msg, 'success');
+                    
+                    // Check for redirect parameter
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const redirectUrl = urlParams.get('redirect') || '/editor';
+                    setTimeout(() => window.location.href = redirectUrl, 1000);
+                } else {
+                    // Handle detailed validation errors (422)
+                    let errorMsg;
+                    if (response.status === 429 && result.detail) {
+                        // Handle rate limit error with specific wait time
+                        const match = result.detail.match(/(\d+)\s+minute/i);
+                        if (match) {
+                            const minutes = match[1];
+                            errorMsg = currentLang === 'zh' 
+                                ? `注册次数过多，请在 ${minutes} 分钟后再试`
+                                : `Too many attempts. Try again in ${minutes} minutes.`;
+                        } else {
+                            errorMsg = result.detail;
+                        }
+                    } else if (response.status === 422 && result.detail && Array.isArray(result.detail)) {
+                        // Pydantic validation error format
+                        const errors = result.detail.map(err => `${err.loc.join('.')}: ${err.msg}`).join('; ');
+                        errorMsg = currentLang === 'zh' ? `验证错误: ${errors}` : `Validation error: ${errors}`;
+                    } else if (typeof result.detail === 'string') {
+                        errorMsg = result.detail;
+                    } else {
+                        errorMsg = currentLang === 'zh' ? '注册失败' : 'Registration failed';
+                    }
+                    showAlert(errorMsg, 'error');
+                    refreshRegisterCaptcha(); // Refresh captcha on error
+                }
+            } catch (error) {
+                const msg = currentLang === 'zh' ? '网络错误: ' + error.message : 'Network error: ' + error.message;
+                showAlert(msg, 'error');
+                refreshRegisterCaptcha(); // Refresh captcha on error
+            } finally {
+                document.getElementById('register-btn').disabled = false;
+                document.getElementById('register-spinner').style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
+
