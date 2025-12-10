@@ -137,18 +137,21 @@ class MindMapOperations {
             
             // Add new sub-item to the branch
             const newChildIndex = branch.children.length;
+            const newSubitemText = window.languageManager?.translate('newSubitem') || 'Sub-item';
             branch.children.push({
                 id: `sub_${branchIndex}_${newChildIndex}`,
-                label: `Sub-item ${branchIndex + 1}.${newChildIndex + 1}`,
-                text: `Sub-item ${branchIndex + 1}.${newChildIndex + 1}`,
+                label: `${newSubitemText} ${branchIndex + 1}.${newChildIndex + 1}`,
+                text: `${newSubitemText} ${branchIndex + 1}.${newChildIndex + 1}`,
                 children: []
             });
             addedNodeType = 'child';
             
             this.logger.debug('MindMapOperations', `Added new sub-item to branch ${branchIndex}. Total sub-items: ${branch.children.length}`);
             
+            const lang = window.languageManager?.getCurrentLanguage() || 'en';
+            const message = lang === 'zh' ? '新子项已添加！' : 'New sub-item added!';
             this.eventBus.emit('diagram:operation_warning', {
-                message: 'New sub-item added!',
+                message: message,
                 type: 'success'
             });
         } else {
