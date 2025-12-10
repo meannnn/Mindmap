@@ -465,7 +465,7 @@ class MindMapAgent(BaseAgent):
         # Use the result from simple balanced system
         positions = layout_result['positions'].copy()
         
-        # Add central topic at Y=0 (two-stage system positions everything relative to Y=0)
+        # Add central topic at Y=0 (root node always at origin)
         topic_font_size = self._get_adaptive_font_size(topic, 'topic')
         topic_width = self._calculate_text_width(topic, topic_font_size) + 40  # Extra padding for circles
         topic_height = self._get_adaptive_node_height(topic, 'topic')
@@ -476,26 +476,31 @@ class MindMapAgent(BaseAgent):
             'text': topic, 'node_type': 'topic', 'angle': 0
         }
         
-        logger.debug(f"Two-stage system completed, topic added at (0, 0)")
+        logger.debug(f"Root topic added at (0, 0)")
         
         # STEP 3: Generate connection data
         connections = self._generate_connections(topic, children, positions)
         
-        # STEP 4: Center all positions around (0,0) for proper D3 rendering
+        # STEP 4: Center X coordinates around (0,0) for proper D3 rendering
+        # Note: Y coordinates are already centered by the translation logic
+        # (left/right branch height centers are at Y=0, root is at Y=0)
         if positions:
-            # Calculate content center from all positioned elements
-            x_coords = [pos.get('x', 0) for pos in positions.values() if pos is not None]
-            y_coords = [pos.get('y', 0) for pos in positions.values() if pos is not None]
+            # Calculate content center X from all positioned elements (excluding topic)
+            x_coords = [
+                pos.get('x', 0) for key, pos in positions.items() 
+                if pos is not None and key != 'topic'
+            ]
             
-            if x_coords and y_coords:
+            if x_coords:
                 content_center_x = (min(x_coords) + max(x_coords)) / 2
-                content_center_y = (min(y_coords) + max(y_coords)) / 2
                 
-                # Adjust all positions to center around (0,0)
+                # Adjust all positions X coordinate to center around (0,0)
+                # Keep topic at X=0, only adjust other nodes
                 for key in positions:
-                    if positions[key] is not None:
+                    if positions[key] is not None and key != 'topic':
                         positions[key]['x'] -= content_center_x
-                        positions[key]['y'] -= content_center_y
+                
+                logger.debug(f"Centered X coordinates around origin (offset: {content_center_x:.1f})")
         
         # STEP 5: Compute recommended dimensions
         recommended_dimensions = self._compute_recommended_dimensions(positions, topic, children)
@@ -527,53 +532,57 @@ class MindMapAgent(BaseAgent):
     
     def _simple_balanced_layout(self, children: List[Dict], left_children_x: float, right_children_x: float, left_branches_x: float, right_branches_x: float) -> Dict:
         """
-        Simple balanced layout system with guaranteed perfect results.
+        Simple balanced layout system with parent nodes centered on children height centers.
         
-        WORKFLOW:
+        NEW WORKFLOW:
         1. Clean left/right split of branches
-        2. Stack children vertically with consistent spacing
-        3. Balance heights with padding to shorter side
-        4. Position branches at mathematical centers
+        2. Stack children vertically (no auto-centering)
+        3. Calculate branch positions at children height centers
+        4. Calculate left/right branch height centers and translate to origin
+        5. Translate all nodes (branches + children) together
         """
         logger.debug(f"📍 Simple balanced layout: Processing {len(children)} branches")
         
-        # Ensure even number of branches (LLM should provide this, but safety check)
         num_branches = len(children)
-        if num_branches % 2 != 0:
-            logger.warning(f"Odd number of branches ({num_branches}) detected! Adding empty branch for balance.")
-            children.append({
-                "id": f"balance_branch_{num_branches}",
-                "label": "Additional Aspect",
-                "children": [
-                    {"id": f"balance_item_1", "label": "Further details"},
-                    {"id": f"balance_item_2", "label": "Additional information"}
-                ]
-            })
-            num_branches += 1
+        is_odd = num_branches % 2 != 0
+        
+        if is_odd:
+            logger.info(f"Odd number of branches ({num_branches}) detected - will handle uneven distribution")
         
         # STEP 1: Clean left/right split with clockwise ordering
-        mid_point = num_branches // 2
+        # For odd numbers: put more branches on the right side
+        # Example: 5 branches → right: 3, left: 2
+        mid_point = (num_branches + 1) // 2  # For odd: rounds up, so right gets more
         right_branches = children[:mid_point]      # First half → RIGHT side (keep original order)
         left_branches = children[mid_point:][::-1]  # Second half → LEFT side (reverse for clockwise)
         
         logger.debug(f"Split: {len(right_branches)} right branches, {len(left_branches)} left branches (clockwise layout)")
+        if is_odd:
+            logger.debug(f"  Note: Odd distribution - right side has {len(right_branches)}, left side has {len(left_branches)}")
         
-        # STEP 2: Stack children vertically on each side
+        # STEP 2: Stack children vertically on each side (no auto-centering)
         right_positions = self._stack_children_vertically(right_branches, right_children_x, "right", num_branches)
-        left_positions = self._stack_children_vertically(left_branches, left_children_x, "left", num_branches) 
+        left_positions = self._stack_children_vertically(left_branches, left_children_x, "left", num_branches)
         
-        # STEP 3: Balance heights with padding
-        balanced_positions = self._balance_side_heights(left_positions, right_positions)
+        # Combine child positions
+        all_child_positions = {}
+        all_child_positions.update(left_positions)
+        all_child_positions.update(right_positions)
         
-        # STEP 4: Position branches at mathematical centers
+        # STEP 3: Calculate branch positions at children height centers
         branch_positions = self._position_branches_at_mathematical_centers(
-            children, balanced_positions, left_branches_x, right_branches_x
+            children, all_child_positions, left_branches_x, right_branches_x, mid_point
         )
         
-        # STEP 5: Combine all positions
+        # STEP 4: Calculate left/right branch height centers and translate to origin
         all_positions = {}
-        all_positions.update(balanced_positions)
+        all_positions.update(all_child_positions)
         all_positions.update(branch_positions)
+        
+        # Translate left and right sides to center at origin
+        all_positions = self._translate_sides_to_origin(
+            all_positions, children, left_branches_x, right_branches_x, mid_point
+        )
         
         logger.debug(f"Simple layout complete: {len(all_positions)} total positions")
         
@@ -585,6 +594,7 @@ class MindMapAgent(BaseAgent):
     def _stack_children_vertically(self, branches: List[Dict], column_x: float, side: str, num_branches: int) -> Dict:
         """
         Stack all children from multiple branches vertically on one side.
+        Starts from a fixed position (not auto-centered).
         
         Args:
             branches: List of branches on this side
@@ -593,6 +603,7 @@ class MindMapAgent(BaseAgent):
             num_branches: Total number of branches (needed for clockwise index mapping)
         """
         positions = {}
+        # Start from a fixed position (will be translated later)
         current_y = 0
         
         logger.debug(f"Stacking children on {side} side at X={column_x}")
@@ -798,13 +809,19 @@ class MindMapAgent(BaseAgent):
         
         return spec
     
-    def _position_branches_at_mathematical_centers(self, children: List[Dict], child_positions: Dict, left_branches_x: float, right_branches_x: float) -> Dict:
+    def _position_branches_at_mathematical_centers(self, children: List[Dict], child_positions: Dict, left_branches_x: float, right_branches_x: float, mid_point: int) -> Dict:
         """
         Position branches at the exact mathematical centers of their children.
+        
+        Args:
+            children: List of branch data
+            child_positions: Dictionary of child node positions
+            left_branches_x: X coordinate for left branch column
+            right_branches_x: X coordinate for right branch column
+            mid_point: Index where left side starts (calculated in caller to handle odd numbers)
         """
         positions = {}
         num_branches = len(children)
-        mid_point = num_branches // 2
         
         for branch_idx, branch in enumerate(children):
             branch_text = branch['label']
@@ -850,6 +867,129 @@ class MindMapAgent(BaseAgent):
         
         logger.debug(f"Positioned {len(positions)} branches at mathematical centers")
         return positions
+    
+    def _translate_sides_to_origin(self, all_positions: Dict, children: List[Dict], left_branches_x: float, right_branches_x: float, mid_point: int) -> Dict:
+        """
+        Translate left and right side branch nodes (and their children) so that
+        each side's branch height center is at the origin (Y=0).
+        
+        Args:
+            all_positions: Dictionary containing all node positions (children + branches)
+            children: List of branch data
+            left_branches_x: X coordinate for left branch column
+            right_branches_x: X coordinate for right branch column
+            mid_point: Index where left side starts
+        
+        Returns:
+            Dictionary with translated positions
+        """
+        logger.debug("🔄 Translating sides to origin based on branch height centers")
+        logger.debug(f"Total branches: {len(children)}, mid_point: {mid_point}")
+        
+        # Separate left and right branch positions
+        left_branches = []
+        right_branches = []
+        
+        for branch_idx in range(len(children)):
+            branch_key = f'branch_{branch_idx}'
+            if branch_key in all_positions:
+                branch_pos = all_positions[branch_key]
+                if branch_idx >= mid_point:
+                    left_branches.append((branch_idx, branch_pos))
+                    logger.debug(f"  Left branch {branch_idx}: Y={branch_pos['y']:.1f}")
+                else:
+                    right_branches.append((branch_idx, branch_pos))
+                    logger.debug(f"  Right branch {branch_idx}: Y={branch_pos['y']:.1f}")
+            else:
+                logger.warning(f"Branch {branch_idx} not found in all_positions!")
+        
+        logger.debug(f"Found {len(left_branches)} left branches, {len(right_branches)} right branches")
+        
+        # Calculate height centers for each side
+        # Note: y coordinate is already the center of the node (as per renderer convention)
+        # So height center = average of y coordinates
+        def calculate_height_center(branches: List[Tuple[int, Dict]]) -> float:
+            if not branches:
+                logger.warning("No branches found for height center calculation!")
+                return 0.0
+            # y is already the center coordinate, so just average them
+            branch_centers = [pos['y'] for _, pos in branches]
+            height_center = sum(branch_centers) / len(branch_centers)
+            branch_y_str = ', '.join([f'{pos["y"]:.1f}' for _, pos in branches])
+            logger.debug(f"  Branch Y values: [{branch_y_str}]")
+            logger.debug(f"  Calculated height center: {height_center:.1f}")
+            return height_center
+        
+        left_center_y = calculate_height_center(left_branches)
+        right_center_y = calculate_height_center(right_branches)
+        
+        logger.debug(f"Left side branch height center: {left_center_y:.1f} (from {len(left_branches)} branches)")
+        logger.debug(f"Right side branch height center: {right_center_y:.1f} (from {len(right_branches)} branches)")
+        
+        # Calculate translation offsets (to move centers to Y=0)
+        left_offset = 0.0 - left_center_y
+        right_offset = 0.0 - right_center_y
+        
+        logger.debug(f"Left side translation offset: {left_offset:.1f}")
+        logger.debug(f"Right side translation offset: {right_offset:.1f}")
+        
+        # Apply translations
+        translated_positions = {}
+        left_translated_count = 0
+        right_translated_count = 0
+        
+        for key, pos in all_positions.items():
+            new_pos = pos.copy()
+            node_type = pos.get('node_type', '')
+            branch_index = pos.get('branch_index')
+            
+            # Determine which side this node belongs to
+            if node_type == 'branch':
+                # Branch node: translate based on its side
+                if branch_index is not None and branch_index >= mid_point:
+                    new_pos['y'] += left_offset
+                    left_translated_count += 1
+                    logger.debug(f"  Translated left branch {branch_index}: {pos['y']:.1f} → {new_pos['y']:.1f}")
+                elif branch_index is not None:
+                    new_pos['y'] += right_offset
+                    right_translated_count += 1
+                    logger.debug(f"  Translated right branch {branch_index}: {pos['y']:.1f} → {new_pos['y']:.1f}")
+            elif node_type == 'child':
+                # Child node: translate based on its parent branch's side
+                if branch_index is not None and branch_index >= mid_point:
+                    new_pos['y'] += left_offset
+                elif branch_index is not None:
+                    new_pos['y'] += right_offset
+            else:
+                # Other node types (like topic) - keep as is
+                pass
+            
+            translated_positions[key] = new_pos
+        
+        logger.debug(f"Translation applied: {left_translated_count} left branches, {right_translated_count} right branches")
+        
+        # Verify translations
+        if left_branches:
+            left_branch_keys = [f'branch_{idx}' for idx, _ in left_branches]
+            left_translated_centers = [
+                translated_positions[key]['y']
+                for key in left_branch_keys if key in translated_positions
+            ]
+            if left_translated_centers:
+                new_left_center = sum(left_translated_centers) / len(left_translated_centers)
+                logger.debug(f"Left side after translation: center at Y={new_left_center:.1f} (target: 0.0)")
+        
+        if right_branches:
+            right_branch_keys = [f'branch_{idx}' for idx, _ in right_branches]
+            right_translated_centers = [
+                translated_positions[key]['y']
+                for key in right_branch_keys if key in translated_positions
+            ]
+            if right_translated_centers:
+                new_right_center = sum(right_translated_centers) / len(right_translated_centers)
+                logger.debug(f"Right side after translation: center at Y={new_right_center:.1f} (target: 0.0)")
+        
+        return translated_positions
     
     def _two_stage_smart_positioning(self, children: List[Dict], left_children_x: float, right_children_x: float, left_branches_x: float, right_branches_x: float) -> Dict:
         """

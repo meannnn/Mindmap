@@ -342,3 +342,4 @@ device_scale_factor=3  # 3倍分辨率，Retina质量
 2. 使用国内镜像（如果有）
 3. 手动下载 Chromium 并配置路径
 
+
